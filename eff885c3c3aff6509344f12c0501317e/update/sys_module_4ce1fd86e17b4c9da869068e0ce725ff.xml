@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_module">
+    <sys_module action="INSERT_OR_UPDATE">
+        <content><![CDATA[{
+  "name": "x-snc-incident-rca-agent",
+  "version": "1.0.0",
+  "description": "[BUILD AGENT GENERATED]:  An autonomous Incident Root Cause Analysis agent that investigates incidents by mapping CI dependencies, reviewing recent changes, correlating incident history, and producing structured RCA briefs with root cause hypotheses and recommended next actions.",
+  "license": "UNLICENSED",
+  "imports": {
+    "#now:*": "./@types/servicenow/fluent/*/index.js"
+  },
+  "scripts": {
+    "build": "now-sdk build",
+    "deploy": "now-sdk install",
+    "transform": "now-sdk transform",
+    "types": "now-sdk dependencies"
+  },
+  "dependencies": {
+    "react": "18.2.0",
+    "react-dom": "18.2.0",
+    "@servicenow/react-components": "0.1.7"
+  },
+  "devDependencies": {
+    "@servicenow/sdk": "4.4.0",
+    "@servicenow/glide": "27.0.4",
+    "eslint": "8.50.0",
+    "@servicenow/eslint-plugin-sdk-app-plugin": "4.4.0",
+    "@types/react": "18.3.12"
+  }
+}]]></content>
+        <external_source>false</external_source>
+        <path>x_snc_incident_rca/x-snc-incident-rca-agent/1.0.0/package.json</path>
+        <sys_class_name>sys_module</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-03-15 05:51:05</sys_created_on>
+        <sys_id>4ce1fd86e17b4c9da869068e0ce725ff</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>x_snc_incident_rca/x-snc-incident-rca-agent/1.0.0/package.json</sys_name>
+        <sys_package display_value="Incident RCA Agent" source="x_snc_incident_rca">eff885c3c3aff6509344f12c0501317e</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Incident RCA Agent">eff885c3c3aff6509344f12c0501317e</sys_scope>
+        <sys_update_name>sys_module_4ce1fd86e17b4c9da869068e0ce725ff</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-03-15 05:51:05</sys_updated_on>
+    </sys_module>
+</record_update>

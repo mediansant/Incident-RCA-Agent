@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_user_role">
+    <sys_user_role action="INSERT_OR_UPDATE">
+        <assignable_by/>
+        <can_delegate>true</can_delegate>
+        <description>Role for users who can run and view RCA investigations on incidents.</description>
+        <elevated_privilege>false</elevated_privilege>
+        <encryption_context/>
+        <federated_id>LxWNDP2MZEwNcZFeLAWMjnu6dhasSHYAI+/jIb8wCeA=</federated_id>
+        <grantable>true</grantable>
+        <includes_roles/>
+        <name>x_snc_incident_rca.analyst</name>
+        <scoped_admin>false</scoped_admin>
+        <suffix>analyst</suffix>
+        <sys_class_name>sys_user_role</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-03-15 05:51:09</sys_created_on>
+        <sys_id>a834e9feab7c4ccdbaf8ca1848cc3fcd</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>x_snc_incident_rca.analyst</sys_name>
+        <sys_package display_value="Incident RCA Agent" source="x_snc_incident_rca">eff885c3c3aff6509344f12c0501317e</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Incident RCA Agent">eff885c3c3aff6509344f12c0501317e</sys_scope>
+        <sys_update_name>sys_user_role_a834e9feab7c4ccdbaf8ca1848cc3fcd</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-03-15 05:51:09</sys_updated_on>
+    </sys_user_role>
+</record_update>

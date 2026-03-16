@@ -1,0 +1,582 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_module">
+    <sys_module action="INSERT_OR_UPDATE">
+        <content><![CDATA[import { gs, GlideRecord, GlideDateTime } from '@servicenow/glide'
+
+var RCAInvestigator = Class.create();
+RCAInvestigator.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
+
+    /**
+     * Main entry point — runs a full 6-step RCA investigation.
+     * Called via GlideAjax from client or directly from server scripts.
+     * @returns {string} JSON-encoded RCA brief
+     */
+    investigate: function() {
+        var incidentNumber = this.getParameter('sysparm_incident_number') || '';
+        return JSON.stringify(this._runInvestigation(incidentNumber));
+    },
+
+    /**
+     * Server-side direct call for the REST API handler.
+     * @param {string} incidentNumber
+     * @returns {object} RCA brief object
+     */
+    runServerInvestigation: function(incidentNumber) {
+        return this._runInvestigation(incidentNumber);
+    },
+
+    /**
+     * Core orchestration: runs all 6 investigation steps.
+     */
+    _runInvestigation: function(incidentNumber) {
+        var brief = {
+            incident: {},
+            affectedCI: {},
+            relatedCIs: [],
+            recentChanges: [],
+            incidentHistory: [],
+            relatedProblems: [],
+            hypothesis: '',
+            confidence: '',
+            confidenceReason: '',
+            supportingEvidence: [],
+            recommendedActions: [],
+            openQuestions: [],
+            analysisTimestamp: new GlideDateTime().getDisplayValue(),
+            status: 'completed'
+        };
+
+        // Step 1: Retrieve Incident Details
+        var incidentData = this._getIncidentDetails(incidentNumber);
+        if (!incidentData) {
+            brief.status = 'failed';
+            brief.openQuestions.push('Incident ' + incidentNumber + ' not found in the system.');
+            return brief;
+        }
+        brief.incident = incidentData;
+
+        // Step 2: Map CI Dependencies
+        var ciSysId = incidentData.cmdb_ci_sys_id || '';
+        if (ciSysId) {
+            brief.affectedCI = this._getCIDetails(ciSysId);
+            brief.relatedCIs = this._getCIRelationships(ciSysId);
+            var relatedIncidents = this._getActiveIncidentsOnRelatedCIs(brief.relatedCIs, incidentNumber);
+            if (relatedIncidents.length > 0) {
+                brief.supportingEvidence.push('Active incidents found on related CIs: ' + relatedIncidents.length);
+                for (var ri = 0; ri < relatedIncidents.length; ri++) {
+                    brief.supportingEvidence.push('  - ' + relatedIncidents[ri].number + ': ' + relatedIncidents[ri].short_description + ' (CI: ' + relatedIncidents[ri].ci_name + ')');
+                }
+            }
+        } else {
+            brief.openQuestions.push('No Configuration Item is associated with this incident. CMDB dependency mapping was skipped.');
+        }
+
+        // Step 3: Review Recent Changes (48 hours)
+        brief.recentChanges = this._getRecentChanges(ciSysId, brief.relatedCIs);
+
+        // Step 4: Correlate with Incident History & Problems (30 days)
+        brief.incidentHistory = this._getIncidentHistory(ciSysId, incidentNumber);
+        brief.relatedProblems = this._getRelatedProblems(ciSysId);
+
+        // Step 5: Synthesize Hypothesis (using LLM)
+        var synthesis = this._synthesizeHypothesis(brief);
+        brief.hypothesis = synthesis.hypothesis;
+        brief.confidence = synthesis.confidence;
+        brief.confidenceReason = synthesis.confidenceReason;
+        if (synthesis.additionalEvidence && synthesis.additionalEvidence.length > 0) {
+            for (var ae = 0; ae < synthesis.additionalEvidence.length; ae++) {
+                brief.supportingEvidence.push(synthesis.additionalEvidence[ae]);
+            }
+        }
+
+        // Step 6: Recommend Next Actions
+        brief.recommendedActions = this._generateRecommendations(brief);
+
+        // Persist the RCA report
+        this._saveReport(brief);
+
+        return brief;
+    },
+
+    // ============================================================
+    // STEP 1: Retrieve Incident Details
+    // ============================================================
+    _getIncidentDetails: function(incidentNumber) {
+        var gr = new GlideRecord('incident');
+        gr.addQuery('number', incidentNumber);
+        gr.setLimit(1);
+        gr.query();
+
+        if (!gr.next()) {
+            return null;
+        }
+
+        return {
+            sys_id: gr.getUniqueValue(),
+            number: gr.getValue('number') || '',
+            short_description: gr.getValue('short_description') || '',
+            description: gr.getValue('description') || '',
+            priority: gr.getDisplayValue('priority') || '',
+            state: gr.getDisplayValue('state') || '',
+            cmdb_ci: gr.getDisplayValue('cmdb_ci') || '',
+            cmdb_ci_sys_id: gr.getValue('cmdb_ci') || '',
+            assignment_group: gr.getDisplayValue('assignment_group') || '',
+            assigned_to: gr.getDisplayValue('assigned_to') || '',
+            opened_at: gr.getDisplayValue('opened_at') || '',
+            category: gr.getDisplayValue('category') || '',
+            subcategory: gr.getDisplayValue('subcategory') || '',
+            impact: gr.getDisplayValue('impact') || '',
+            urgency: gr.getDisplayValue('urgency') || ''
+        };
+    },
+
+    // ============================================================
+    // STEP 2: Map CI Dependencies
+    // ============================================================
+    _getCIDetails: function(ciSysId) {
+        var gr = new GlideRecord('cmdb_ci');
+        if (!gr.get(ciSysId)) {
+            return { name: 'Unknown', type: 'Unknown' };
+        }
+        return {
+            sys_id: gr.getUniqueValue(),
+            name: gr.getValue('name') || '',
+            sys_class_name: gr.getDisplayValue('sys_class_name') || '',
+            operational_status: gr.getDisplayValue('operational_status') || '',
+            environment: gr.getDisplayValue('environment') || '',
+            support_group: gr.getDisplayValue('support_group') || ''
+        };
+    },
+
+    _getCIRelationships: function(ciSysId) {
+        var related = [];
+        var seen = {};
+
+        // Upstream: parent CIs (this CI depends on them)
+        var grUp = new GlideRecord('cmdb_rel_ci');
+        grUp.addQuery('child', ciSysId);
+        grUp.setLimit(20);
+        grUp.query();
+        while (grUp.next()) {
+            var parentId = grUp.getValue('parent');
+            if (!seen[parentId]) {
+                seen[parentId] = true;
+                related.push({
+                    sys_id: parentId,
+                    name: grUp.getDisplayValue('parent') || '',
+                    direction: 'upstream',
+                    relationship_type: grUp.getDisplayValue('type') || ''
+                });
+            }
+        }
+
+        // Downstream: child CIs (they depend on this CI)
+        var grDown = new GlideRecord('cmdb_rel_ci');
+        grDown.addQuery('parent', ciSysId);
+        grDown.setLimit(20);
+        grDown.query();
+        while (grDown.next()) {
+            var childId = grDown.getValue('child');
+            if (!seen[childId]) {
+                seen[childId] = true;
+                related.push({
+                    sys_id: childId,
+                    name: grDown.getDisplayValue('child') || '',
+                    direction: 'downstream',
+                    relationship_type: grDown.getDisplayValue('type') || ''
+                });
+            }
+        }
+
+        return related;
+    },
+
+    _getActiveIncidentsOnRelatedCIs: function(relatedCIs, excludeNumber) {
+        var incidents = [];
+        if (relatedCIs.length === 0) return incidents;
+
+        var ciIds = [];
+        for (var i = 0; i < relatedCIs.length; i++) {
+            ciIds.push(relatedCIs[i].sys_id);
+        }
+
+        var gr = new GlideRecord('incident');
+        gr.addQuery('cmdb_ci', 'IN', ciIds.join(','));
+        gr.addQuery('state', '!=', '7'); // Not closed
+        gr.addQuery('state', '!=', '8'); // Not cancelled
+        gr.addQuery('number', '!=', excludeNumber);
+        gr.setLimit(10);
+        gr.query();
+        while (gr.next()) {
+            incidents.push({
+                number: gr.getValue('number') || '',
+                short_description: gr.getValue('short_description') || '',
+                priority: gr.getDisplayValue('priority') || '',
+                ci_name: gr.getDisplayValue('cmdb_ci') || ''
+            });
+        }
+        return incidents;
+    },
+
+    // ============================================================
+    // STEP 3: Review Recent Changes (48h)
+    // ============================================================
+    _getRecentChanges: function(ciSysId, relatedCIs) {
+        var changes = [];
+        var cutoff = new GlideDateTime();
+        cutoff.addSeconds(-48 * 3600);
+
+        var allCIIds = [];
+        if (ciSysId) allCIIds.push(ciSysId);
+        for (var i = 0; i < relatedCIs.length; i++) {
+            allCIIds.push(relatedCIs[i].sys_id);
+        }
+
+        if (allCIIds.length === 0) return changes;
+
+        var gr = new GlideRecord('change_request');
+        gr.addQuery('cmdb_ci', 'IN', allCIIds.join(','));
+        gr.addQuery('sys_updated_on', '>=', cutoff.getValue());
+        gr.orderByDesc('sys_updated_on');
+        gr.setLimit(15);
+        gr.query();
+
+        while (gr.next()) {
+            var changeType = gr.getValue('type') || '';
+            var isUnauthorized = (changeType === 'unauthorized' || changeType === 'emergency');
+            changes.push({
+                number: gr.getValue('number') || '',
+                short_description: gr.getValue('short_description') || '',
+                state: gr.getDisplayValue('state') || '',
+                type: gr.getDisplayValue('type') || '',
+                ci_name: gr.getDisplayValue('cmdb_ci') || '',
+                close_code: gr.getDisplayValue('close_code') || '',
+                closed_at: gr.getDisplayValue('closed_at') || '',
+                is_flagged: isUnauthorized
+            });
+        }
+
+        return changes;
+    },
+
+    // ============================================================
+    // STEP 4: Correlate Incident History & Problems
+    // ============================================================
+    _getIncidentHistory: function(ciSysId, excludeNumber) {
+        var history = [];
+        if (!ciSysId) return history;
+
+        var cutoff = new GlideDateTime();
+        cutoff.addSeconds(-30 * 24 * 3600);
+
+        var gr = new GlideRecord('incident');
+        gr.addQuery('cmdb_ci', ciSysId);
+        gr.addQuery('sys_created_on', '>=', cutoff.getValue());
+        gr.addQuery('number', '!=', excludeNumber);
+        gr.orderByDesc('sys_created_on');
+        gr.setLimit(20);
+        gr.query();
+
+        while (gr.next()) {
+            history.push({
+                number: gr.getValue('number') || '',
+                short_description: gr.getValue('short_description') || '',
+                priority: gr.getDisplayValue('priority') || '',
+                state: gr.getDisplayValue('state') || '',
+                opened_at: gr.getDisplayValue('opened_at') || '',
+                category: gr.getDisplayValue('category') || ''
+            });
+        }
+        return history;
+    },
+
+    _getRelatedProblems: function(ciSysId) {
+        var problems = [];
+        if (!ciSysId) return problems;
+
+        var gr = new GlideRecord('problem');
+        gr.addQuery('cmdb_ci', ciSysId);
+        gr.addQuery('state', '!=', '4'); // Not closed
+        gr.orderByDesc('sys_created_on');
+        gr.setLimit(10);
+        gr.query();
+
+        while (gr.next()) {
+            problems.push({
+                number: gr.getValue('number') || '',
+                short_description: gr.getValue('short_description') || '',
+                state: gr.getDisplayValue('state') || '',
+                priority: gr.getDisplayValue('priority') || '',
+                known_error: gr.getValue('known_error') === 'true'
+            });
+        }
+        return problems;
+    },
+
+    // ============================================================
+    // STEP 5: Synthesize Hypothesis (LLM-powered)
+    // ============================================================
+    _synthesizeHypothesis: function(brief) {
+        var result = {
+            hypothesis: '',
+            confidence: 'low',
+            confidenceReason: '',
+            additionalEvidence: []
+        };
+
+        var prompt = this._buildLLMPrompt(brief);
+
+        try {
+            var llmClient = new sn_generative_ai.LLMClient();
+            var llmResult = llmClient.call({ 'prompt': prompt });
+
+            if (llmResult.status === 'Success') {
+                var response = llmResult.response.trim();
+                var parsed = this._parseLLMResponse(response);
+                result.hypothesis = parsed.hypothesis || 'Unable to determine root cause from available data.';
+                result.confidence = parsed.confidence || 'low';
+                result.confidenceReason = parsed.confidenceReason || '';
+                result.additionalEvidence = parsed.additionalEvidence || [];
+            } else {
+                gs.warn('RCA LLM call returned non-success: ' + llmResult.response);
+                result = this._buildFallbackHypothesis(brief);
+            }
+        } catch (e) {
+            gs.error('RCA LLM call failed: ' + e.message);
+            result = this._buildFallbackHypothesis(brief);
+        }
+
+        return result;
+    },
+
+    _buildLLMPrompt: function(brief) {
+        var lines = [];
+        lines.push('You are a ServiceNow Incident Root Cause Analysis specialist.');
+        lines.push('Analyze the following investigation data and produce a structured hypothesis.');
+        lines.push('');
+        lines.push('INCIDENT: ' + brief.incident.number + ' - ' + brief.incident.short_description);
+        lines.push('Priority: ' + brief.incident.priority + ' | State: ' + brief.incident.state);
+        lines.push('Category: ' + brief.incident.category + ' | Opened: ' + brief.incident.opened_at);
+        lines.push('');
+
+        if (brief.affectedCI && brief.affectedCI.name) {
+            lines.push('AFFECTED CI: ' + brief.affectedCI.name + ' (Type: ' + brief.affectedCI.sys_class_name + ')');
+            lines.push('');
+        }
+
+        if (brief.relatedCIs.length > 0) {
+            lines.push('RELATED CIs (' + brief.relatedCIs.length + '):');
+            for (var r = 0; r < brief.relatedCIs.length; r++) {
+                lines.push('  - ' + brief.relatedCIs[r].name + ' [' + brief.relatedCIs[r].direction + ']');
+            }
+            lines.push('');
+        }
+
+        if (brief.recentChanges.length > 0) {
+            lines.push('RECENT CHANGES (last 48h): ' + brief.recentChanges.length + ' found');
+            for (var c = 0; c < brief.recentChanges.length; c++) {
+                var ch = brief.recentChanges[c];
+                var flag = ch.is_flagged ? ' ** FLAGGED (unauthorized/emergency) **' : '';
+                lines.push('  - ' + ch.number + ': ' + ch.short_description + ' [' + ch.state + ']' + flag);
+            }
+            lines.push('');
+        }
+
+        if (brief.incidentHistory.length > 0) {
+            lines.push('INCIDENT HISTORY on same CI (last 30d): ' + brief.incidentHistory.length + ' incidents');
+            for (var h = 0; h < brief.incidentHistory.length; h++) {
+                lines.push('  - ' + brief.incidentHistory[h].number + ': ' + brief.incidentHistory[h].short_description);
+            }
+            lines.push('');
+        }
+
+        if (brief.relatedProblems.length > 0) {
+            lines.push('OPEN PROBLEMS on this CI:');
+            for (var p = 0; p < brief.relatedProblems.length; p++) {
+                var prob = brief.relatedProblems[p];
+                lines.push('  - ' + prob.number + ': ' + prob.short_description + (prob.known_error ? ' [KNOWN ERROR]' : ''));
+            }
+            lines.push('');
+        }
+
+        lines.push('Respond in this exact JSON format:');
+        lines.push('{');
+        lines.push('  "hypothesis": "Your root cause hypothesis in 2-3 sentences",');
+        lines.push('  "confidence": "high|medium|low",');
+        lines.push('  "confidenceReason": "Why you assigned this confidence level",');
+        lines.push('  "additionalEvidence": ["key signal 1", "key signal 2", "key signal 3"]');
+        lines.push('}');
+
+        return lines.join('\n');
+    },
+
+    _parseLLMResponse: function(response) {
+        var fallback = {
+            hypothesis: response,
+            confidence: 'low',
+            confidenceReason: 'LLM response could not be parsed as structured JSON.',
+            additionalEvidence: []
+        };
+
+        try {
+            var jsonStart = response.indexOf('{');
+            var jsonEnd = response.lastIndexOf('}');
+            if (jsonStart === -1 || jsonEnd === -1) return fallback;
+
+            var jsonStr = response.substring(jsonStart, jsonEnd + 1);
+            var parsed = JSON.parse(jsonStr);
+
+            return {
+                hypothesis: parsed.hypothesis || fallback.hypothesis,
+                confidence: (parsed.confidence || 'low').toLowerCase(),
+                confidenceReason: parsed.confidenceReason || '',
+                additionalEvidence: parsed.additionalEvidence || []
+            };
+        } catch (e) {
+            return fallback;
+        }
+    },
+
+    /**
+     * Fallback heuristic-based hypothesis when LLM is unavailable.
+     */
+    _buildFallbackHypothesis: function(brief) {
+        var hypothesis = '';
+        var confidence = 'low';
+        var confidenceReason = '';
+        var evidence = [];
+
+        var flaggedChanges = [];
+        for (var c = 0; c < brief.recentChanges.length; c++) {
+            if (brief.recentChanges[c].is_flagged) {
+                flaggedChanges.push(brief.recentChanges[c]);
+            }
+        }
+
+        if (flaggedChanges.length > 0) {
+            hypothesis = 'Root cause likely tied to unauthorized/emergency change ' + flaggedChanges[0].number + ' (' + flaggedChanges[0].short_description + ') deployed within the last 48 hours to ' + flaggedChanges[0].ci_name + '.';
+            confidence = 'high';
+            confidenceReason = 'An unauthorized or emergency change touching the affected CI or related CIs was deployed shortly before the incident.';
+            evidence.push('Flagged change: ' + flaggedChanges[0].number);
+        } else if (brief.recentChanges.length > 0) {
+            hypothesis = 'Root cause may be related to recent change ' + brief.recentChanges[0].number + ' (' + brief.recentChanges[0].short_description + ') which was implemented within 48 hours prior to the incident.';
+            confidence = 'medium';
+            confidenceReason = 'Recent changes exist on the affected CI or its dependencies, but none were flagged as unauthorized/emergency.';
+            evidence.push('Recent change correlation: ' + brief.recentChanges[0].number);
+        } else if (brief.incidentHistory.length >= 3) {
+            hypothesis = 'This appears to be a recurring issue on ' + (brief.affectedCI.name || 'the affected CI') + ', with ' + brief.incidentHistory.length + ' similar incidents in the last 30 days. This pattern suggests an underlying systemic problem.';
+            confidence = 'medium';
+            confidenceReason = 'Recurring pattern detected but no specific triggering event identified.';
+            evidence.push('Recurring pattern: ' + brief.incidentHistory.length + ' incidents in 30 days');
+        } else {
+            hypothesis = 'Insufficient data to form a strong hypothesis. Manual investigation is recommended. The incident may require deeper application-level log analysis or infrastructure review.';
+            confidence = 'low';
+            confidenceReason = 'No correlated changes, limited incident history, and no open problems found.';
+        }
+
+        if (brief.relatedProblems.length > 0) {
+            evidence.push('Open problem record exists: ' + brief.relatedProblems[0].number);
+            if (brief.relatedProblems[0].known_error) {
+                evidence.push('Known error flagged on problem ' + brief.relatedProblems[0].number);
+            }
+        }
+
+        if (brief.incidentHistory.length > 0) {
+            evidence.push(brief.incidentHistory.length + ' incidents on this CI in the last 30 days');
+        }
+
+        return {
+            hypothesis: hypothesis,
+            confidence: confidence,
+            confidenceReason: confidenceReason,
+            additionalEvidence: evidence
+        };
+    },
+
+    // ============================================================
+    // STEP 6: Recommend Next Actions
+    // ============================================================
+    _generateRecommendations: function(brief) {
+        var actions = [];
+
+        // Check for flagged changes
+        var flaggedChanges = [];
+        for (var c = 0; c < brief.recentChanges.length; c++) {
+            if (brief.recentChanges[c].is_flagged) {
+                flaggedChanges.push(brief.recentChanges[c]);
+            }
+        }
+
+        if (flaggedChanges.length > 0) {
+            actions.push('Investigate and consider rolling back change ' + flaggedChanges[0].number + ' (' + flaggedChanges[0].short_description + ') — it was flagged as unauthorized/emergency.');
+        } else if (brief.recentChanges.length > 0) {
+            actions.push('Review change ' + brief.recentChanges[0].number + ' (' + brief.recentChanges[0].short_description + ') for potential correlation with this incident.');
+        }
+
+        if (brief.incident.assignment_group) {
+            actions.push('Escalate to assignment group: ' + brief.incident.assignment_group + ' for deeper infrastructure or application-level investigation.');
+        }
+
+        if (brief.relatedProblems.length > 0) {
+            actions.push('Link this incident to existing problem ' + brief.relatedProblems[0].number + ' (' + brief.relatedProblems[0].short_description + ').');
+        } else if (brief.incidentHistory.length >= 3) {
+            actions.push('Raise a new Problem record — ' + brief.incidentHistory.length + ' recurring incidents detected on ' + (brief.affectedCI.name || 'this CI') + ' in the past 30 days.');
+        }
+
+        if (actions.length === 0) {
+            actions.push('Perform manual log analysis on the affected CI: ' + (brief.affectedCI.name || 'N/A'));
+            actions.push('Contact the application or infrastructure owner for ' + (brief.affectedCI.name || 'the affected system') + '.');
+            actions.push('Consider raising a Problem record for further root cause investigation.');
+        }
+
+        return actions;
+    },
+
+    // ============================================================
+    // PERSIST: Save the RCA report
+    // ============================================================
+    _saveReport: function(brief) {
+        try {
+            var gr = new GlideRecord('x_snc_incident_rca_report');
+            gr.initialize();
+            gr.setValue('incident', brief.incident.sys_id || '');
+            gr.setValue('incident_number', brief.incident.number || '');
+            gr.setValue('incident_description', brief.incident.short_description || '');
+            gr.setValue('affected_ci', brief.affectedCI.name || '');
+            gr.setValue('affected_ci_type', brief.affectedCI.sys_class_name || '');
+            gr.setValue('related_cis', JSON.stringify(brief.relatedCIs));
+            gr.setValue('hypothesis', brief.hypothesis || '');
+            gr.setValue('confidence', brief.confidence || '');
+            gr.setValue('supporting_evidence', JSON.stringify(brief.supportingEvidence));
+            gr.setValue('recent_changes', JSON.stringify(brief.recentChanges));
+            gr.setValue('incident_history', JSON.stringify(brief.incidentHistory));
+            gr.setValue('related_problems', JSON.stringify(brief.relatedProblems));
+            gr.setValue('recommended_actions', JSON.stringify(brief.recommendedActions));
+            gr.setValue('open_questions', JSON.stringify(brief.openQuestions));
+            gr.setValue('analysis_status', brief.status || 'completed');
+            gr.setValue('analyzed_at', new GlideDateTime().getValue());
+            gr.setValue('analyzed_by', gs.getUserID());
+            gr.insert();
+        } catch (e) {
+            gs.error('RCA: Failed to save report — ' + e.message);
+        }
+    },
+
+    type: 'RCAInvestigator'
+});
+]]></content>
+        <external_source>false</external_source>
+        <path>x_snc_incident_rca/x-snc-incident-rca-agent/1.0.0/src/server/script-includes/rca-investigator.js</path>
+        <sys_class_name>sys_module</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-03-15 05:51:05</sys_created_on>
+        <sys_id>986f3835d0334151a2256f35b4ba9e5f</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>x_snc_incident_rca/x-snc-incident-rca-agent/1.0.0/src/server/script-includes/rca-investigator.js</sys_name>
+        <sys_package display_value="Incident RCA Agent" source="x_snc_incident_rca">eff885c3c3aff6509344f12c0501317e</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Incident RCA Agent">eff885c3c3aff6509344f12c0501317e</sys_scope>
+        <sys_update_name>sys_module_986f3835d0334151a2256f35b4ba9e5f</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-03-15 05:51:05</sys_updated_on>
+    </sys_module>
+</record_update>

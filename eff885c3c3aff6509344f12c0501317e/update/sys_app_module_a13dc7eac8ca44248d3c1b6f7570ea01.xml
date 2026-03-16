@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update sys_domain="global" table="sys_app_module">
+    <sys_app_module action="INSERT_OR_UPDATE">
+        <active>true</active>
+        <application display_value="Incident RCA Agent">a466f665bab94cfe85df9dac615bee07</application>
+        <assessment/>
+        <device_type/>
+        <filter/>
+        <hint>Launch the RCA investigation dashboard</hint>
+        <homepage/>
+        <image/>
+        <link_type>DIRECT</link_type>
+        <map_page/>
+        <mobile_title/>
+        <mobile_view_name/>
+        <name/>
+        <order>100</order>
+        <override_menu_roles>false</override_menu_roles>
+        <query>x_snc_incident_rca_dashboard.do</query>
+        <report/>
+        <require_confirmation>false</require_confirmation>
+        <roles/>
+        <route/>
+        <screen/>
+        <sys_class_name>sys_app_module</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-03-15 05:51:05</sys_created_on>
+        <sys_domain>global</sys_domain>
+        <sys_domain_path>/</sys_domain_path>
+        <sys_id>a13dc7eac8ca44248d3c1b6f7570ea01</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>RCA Dashboard</sys_name>
+        <sys_overrides/>
+        <sys_package display_value="Incident RCA Agent" source="x_snc_incident_rca">eff885c3c3aff6509344f12c0501317e</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Incident RCA Agent">eff885c3c3aff6509344f12c0501317e</sys_scope>
+        <sys_update_name>sys_app_module_a13dc7eac8ca44248d3c1b6f7570ea01</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-03-15 05:51:05</sys_updated_on>
+        <timeline_page/>
+        <title>RCA Dashboard</title>
+        <uncancelable>false</uncancelable>
+        <ux_list/>
+        <view_name/>
+        <window_name/>
+    </sys_app_module>
+</record_update>

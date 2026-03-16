@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?><database>
+    <element attributes="enforce_dot_walk_cross_scope_access=true" db_object_id="4a2b85c7c3eff6509344f12c050131d8" label="RCA Report" max_length="40" name="x_snc_incident_rca_report" type="collection">
+        <element attributes="edge_encryption_enabled=true" label="Affected CI" max_length="200" name="affected_ci" type="string"/>
+        <element attributes="edge_encryption_enabled=true" choice="1" label="Confidence Level" max_length="40" name="confidence" type="string">
+            <choice>
+                <element inactive_on_update="false" label="Medium" sequence="1" value="medium"/>
+                <element inactive_on_update="false" label="Low" sequence="2" value="low"/>
+                <element inactive_on_update="false" label="High" sequence="0" value="high"/>
+            </choice>
+        </element>
+        <element attributes="edge_encryption_enabled=true" label="Analyzed At" max_length="40" name="analyzed_at" read_only="true" read_only_option="instance_configured" type="glide_date_time"/>
+        <element attributes="edge_encryption_enabled=true" label="Incident Description" max_length="500" name="incident_description" read_only="true" read_only_option="instance_configured" type="string"/>
+        <element attributes="edge_encryption_enabled=true" label="Root Cause Hypothesis" max_length="4000" name="hypothesis" type="string"/>
+        <element attributes="edge_encryption_enabled=true" label="Related CIs at Risk" max_length="4000" name="related_cis" type="string"/>
+        <element attributes="edge_encryption_enabled=true" label="Affected CI Type" max_length="200" name="affected_ci_type" type="string"/>
+        <element attributes="edge_encryption_enabled=true" label="Supporting Evidence" max_length="8000" name="supporting_evidence" type="string"/>
+        <element attributes="encode_utf8=false" label="Analyzed By" max_length="32" name="analyzed_by" read_only="true" read_only_option="instance_configured" reference="sys_user" type="reference"/>
+        <element attributes="edge_encryption_enabled=true" label="Incident Number" max_length="40" name="incident_number" read_only="true" read_only_option="instance_configured" type="string"/>
+        <element attributes="encode_utf8=false" label="Incident" mandatory="true" max_length="32" name="incident" reference="incident" type="reference"/>
+        <element attributes="edge_encryption_enabled=true" label="Recommended Next Actions" max_length="4000" name="recommended_actions" type="string"/>
+        <element attributes="edge_encryption_enabled=true" label="Related Problems" max_length="4000" name="related_problems" type="string"/>
+        <element attributes="edge_encryption_enabled=true" label="Incident History (30d)" max_length="4000" name="incident_history" type="string"/>
+        <element attributes="edge_encryption_enabled=true" choice="3" default="pending" label="Analysis Status" max_length="40" name="analysis_status" type="string">
+            <choice>
+                <element inactive_on_update="false" label="Pending" sequence="0" value="pending"/>
+                <element inactive_on_update="false" label="In Progress" sequence="1" value="in_progress"/>
+                <element inactive_on_update="false" label="Completed" sequence="2" value="completed"/>
+                <element inactive_on_update="false" label="Failed" sequence="3" value="failed"/>
+            </choice>
+        </element>
+        <element attributes="edge_encryption_enabled=true" label="Recent Changes (48h)" max_length="4000" name="recent_changes" type="string"/>
+        <element attributes="edge_encryption_enabled=true" label="Open Questions" max_length="4000" name="open_questions" type="string"/>
+        <index name="index">
+            <element name="analyzed_by"/>
+        </index>
+        <index name="index2">
+            <element name="incident"/>
+        </index>
+    </element>
+</database>

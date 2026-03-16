@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_module">
+    <sys_module action="INSERT_OR_UPDATE">
+        <content><![CDATA[{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "serialNumber": "urn:uuid:e2cf99fc-3055-441e-8d3b-a6b3b17dad1f",
+  "metadata": {
+    "timestamp": "2026-03-16T01:53:35.620Z",
+    "tools": {
+      "components": [
+        {
+          "type": "library",
+          "name": "sdk-build-plugins",
+          "group": "@servicenow",
+          "version": "4.4.0",
+          "author": "ServiceNow"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "name": "x-snc-incident-rca-agent",
+      "version": "1.0.0",
+      "bom-ref": "pkg:servicenow/x-snc-incident-rca-agent@1.0.0?sys_scope_id=eff885c3c3aff6509344f12c0501317e",
+      "description": "[BUILD AGENT GENERATED]:  An autonomous Incident Root Cause Analysis agent that investigates incidents by mapping CI dependencies, reviewing recent changes, correlating incident history, and producing structured RCA briefs with root cause hypotheses and recommended next actions.",
+      "licenses": [
+        {
+          "license": {
+            "name": "UNLICENSED"
+          }
+        }
+      ],
+      "purl": "pkg:servicenow/x-snc-incident-rca-agent@1.0.0?sys_scope_id=eff885c3c3aff6509344f12c0501317e"
+    }
+  },
+  "components": [],
+  "dependencies": [
+    {
+      "ref": "pkg:servicenow/x-snc-incident-rca-agent@1.0.0?sys_scope_id=eff885c3c3aff6509344f12c0501317e"
+    }
+  ]
+}]]></content>
+        <external_source>false</external_source>
+        <path>x_snc_incident_rca/x-snc-incident-rca-agent/1.0.0/bom.json</path>
+        <sys_class_name>sys_module</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-03-15 05:51:05</sys_created_on>
+        <sys_id>73948c1b40194ad3b211d6d8fb8feb42</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>x_snc_incident_rca/x-snc-incident-rca-agent/1.0.0/bom.json</sys_name>
+        <sys_package display_value="Incident RCA Agent" source="x_snc_incident_rca">eff885c3c3aff6509344f12c0501317e</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Incident RCA Agent">eff885c3c3aff6509344f12c0501317e</sys_scope>
+        <sys_update_name>sys_module_73948c1b40194ad3b211d6d8fb8feb42</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-03-15 05:51:05</sys_updated_on>
+    </sys_module>
+</record_update>

@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_module">
+    <sys_module action="INSERT_OR_UPDATE">
+        <content><![CDATA[import { gs, GlideRecord } from '@servicenow/glide'
+import { runInvestigation } from '../rca-engine.js'
+
+export function handleInvestigate(request, response) {
+    try {
+        var body = request.body;
+        var data = body ? body.data : {};
+        var incidentNumber = data.incident_number || '';
+
+        if (!incidentNumber) {
+            response.setStatus(400);
+            response.setBody({ error: 'Missing required parameter: incident_number' });
+            return;
+        }
+
+        var brief = runInvestigation(incidentNumber);
+
+        if (brief.status === 'failed') {
+            response.setStatus(404);
+            response.setBody({ status: 'failed', message: 'Investigation could not be completed.', brief: brief });
+            return;
+        }
+
+        response.setBody({ status: 'success', brief: brief });
+
+    } catch (e) {
+        gs.error('RCA REST API error: ' + e.message);
+        response.setStatus(500);
+        response.setBody({ error: 'Internal server error: ' + (e.message || 'unknown') });
+    }
+}
+
+export function handleGetReports(request, response) {
+    try {
+        var params = request.queryParams;
+        var incidentNumber = params.incident_number ? String(params.incident_number) : '';
+
+        var gr = new GlideRecord('x_snc_incident_rca_report');
+        gr.orderByDesc('sys_created_on');
+        if (incidentNumber) {
+            gr.addQuery('incident_number', incidentNumber);
+        }
+        gr.setLimit(50);
+        gr.query();
+
+        var reports = [];
+        while (gr.next()) {
+            reports.push({
+                sys_id: gr.getUniqueValue(),
+                incident_number: gr.getValue('incident_number') || '',
+                incident_description: gr.getValue('incident_description') || '',
+                hypothesis: gr.getValue('hypothesis') || '',
+                confidence: gr.getValue('confidence') || '',
+                analysis_status: gr.getValue('analysis_status') || '',
+                analyzed_at: gr.getDisplayValue('analyzed_at') || '',
+                analyzed_by: gr.getDisplayValue('analyzed_by') || ''
+            });
+        }
+
+        response.setBody({ reports: reports });
+    } catch (e) {
+        gs.error('RCA Reports API error: ' + e.message);
+        response.setStatus(500);
+        response.setBody({ error: 'Failed to retrieve reports: ' + (e.message || 'unknown') });
+    }
+}
+]]></content>
+        <external_source>false</external_source>
+        <path>x_snc_incident_rca/x-snc-incident-rca-agent/1.0.0/src/server/rest-handlers/rca-handler.js</path>
+        <sys_class_name>sys_module</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-03-15 05:51:05</sys_created_on>
+        <sys_id>5da56938856f488fa6b9775e7d442b21</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>x_snc_incident_rca/x-snc-incident-rca-agent/1.0.0/src/server/rest-handlers/rca-handler.js</sys_name>
+        <sys_package display_value="Incident RCA Agent" source="x_snc_incident_rca">eff885c3c3aff6509344f12c0501317e</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="Incident RCA Agent">eff885c3c3aff6509344f12c0501317e</sys_scope>
+        <sys_update_name>sys_module_5da56938856f488fa6b9775e7d442b21</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-03-15 05:51:05</sys_updated_on>
+    </sys_module>
+</record_update>
